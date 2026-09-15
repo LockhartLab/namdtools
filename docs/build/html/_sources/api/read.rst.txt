@@ -10,3 +10,4 @@ Functions
    :toctree: generated
 
    read_log
+   scan_log
