@@ -351,3 +351,21 @@ def test_read_log_keeps_file_and_line_order(tmp_path):
         polars.col("ts").diff().drop_nulls().eq(100).all()
     )
     assert in_line_order["ts"].all()
+
+
+def test_read_log_forwards_maintain_order(tmp_path, monkeypatch):
+    # maintain_order reaches fpathlib's metadata join through scan_log's
+    # **kwargs, so callers that will sort by ts themselves can drop the order.
+    pattern = _build_tree(tmp_path)
+    orders = []
+    join = polars.LazyFrame.join
+
+    def spy(self, *args, **kwargs):
+        orders.append(kwargs.get("maintain_order"))
+        return join(self, *args, **kwargs)
+
+    monkeypatch.setattr(polars.LazyFrame, "join", spy)
+    df = read_log(pattern, maintain_order="none")
+
+    assert orders == ["none"]
+    assert df.height == 16
