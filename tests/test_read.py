@@ -283,12 +283,14 @@ def test_scan_log_forwards_validate_schema(tmp_path, expansion_order):
 
 
 def test_scan_log_mixed_field_counts_with_21field_sample_errors(tmp_path, expansion_order):
-    # 21-field sample, 16-field sibling: fails rather than mislabelling, but
-    # only with polars' generic out-of-bounds error, at collect time.
+    # 21-field sample, 16-field sibling: fpathlib's validation (>=0.1.8) also
+    # catches lines with *fewer* fields, so this fails when scanning, with the
+    # range of field counts found, rather than with polars' generic
+    # out-of-bounds error at collect time.
     expansion_order()
     pattern = _build_mixed_tree(tmp_path, SAMPLE_21FIELD, SAMPLE_16FIELD)
-    with pytest.raises(polars.exceptions.ComputeError, match="out of bounds"):
-        read_log(pattern)
+    with pytest.raises(ValueError, match="between 16 and 21 fields"):
+        scan_log(pattern)
 
 
 def test_scan_log_excluded_decoy_expanded_first(tmp_path, expansion_order):
@@ -300,3 +302,52 @@ def test_scan_log_excluded_decoy_expanded_first(tmp_path, expansion_order):
     pattern = _build_tree(tmp_path, decoys=True)
     df = read_log(pattern, exclude_path_patterns="*.sort.log")
     assert df.height == 16
+
+
+# ---------------------------------------------------------------------------
+# read_log collects with polars' streaming engine.
+#
+# The default (in-memory) engine peaked at ~4.4x the size of the logs when
+# loading everything; streaming at ~1.2x, with the same rows in the same
+# order (fpathlib >=0.1.8 keeps the scan order through its metadata join).
+# ---------------------------------------------------------------------------
+
+
+def test_read_log_uses_streaming_engine(monkeypatch):
+    engines = []
+    collect = polars.LazyFrame.collect
+
+    def spy(self, *args, **kwargs):
+        engines.append(kwargs.get("engine", "auto"))
+        return collect(self, *args, **kwargs)
+
+    monkeypatch.setattr(polars.LazyFrame, "collect", spy)
+    read_log(str(SAMPLE_21FIELD))
+
+    # scan_log itself only reads schemas; the one full collect is read_log's.
+    assert engines[-1] == "streaming"
+
+
+def test_read_log_keeps_file_and_line_order(tmp_path):
+    # Large enough that polars' streaming engine splits and interleaves the
+    # files if anything along the way doesn't keep the order.
+    header, energy = SAMPLE_21FIELD.read_text().splitlines()[:2]
+    values = energy.split()[2:]
+    for job in range(8):
+        directory = tmp_path / "tr1" / "output" / "0"
+        directory.mkdir(parents=True, exist_ok=True)
+        lines = [header] + [
+            " ".join(["ENERGY:", str(ts * 100)] + values) for ts in range(2000)
+        ]
+        (directory / f"job{job}.0.log").write_text("\n".join(lines) + "\n")
+    pattern = str(tmp_path) + "/tr{trajectory:d}/output/{replica:d}/job{job:d}.{replica:d}.log"
+
+    df = read_log(pattern)
+
+    assert df.equals(scan_log(pattern).collect(engine="in-memory"))
+    # Each file's rows are contiguous and in line (timestep) order.
+    assert df["job"].rle().struct.field("len").to_list() == [2000] * 8
+    in_line_order = df.group_by("job", maintain_order=True).agg(
+        polars.col("ts").diff().drop_nulls().eq(100).all()
+    )
+    assert in_line_order["ts"].all()

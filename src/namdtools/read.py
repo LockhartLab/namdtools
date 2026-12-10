@@ -3,7 +3,11 @@ import fpathlib.ext.polars as pl
 
 # Read NAMD log file
 def read_log(source, drop_etitle=True, **kwargs):
-    return scan_log(source, drop_etitle, **kwargs).collect()
+    # Streaming keeps peak memory near the size of the result; the default
+    # in-memory engine peaked at ~4x the size of the logs. fpathlib >=0.1.8
+    # keeps the scan's row order through its metadata join, so the rows come
+    # back in the same order either way.
+    return scan_log(source, drop_etitle, **kwargs).collect(engine="streaming")
 
 # Scan NAMD log file
 def scan_log(source, drop_etitle=True, **kwargs):

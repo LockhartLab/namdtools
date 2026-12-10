@@ -15,10 +15,10 @@ authors = [{ name="C. Lockhart", email="clockha2@gmu.edu" }]
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "fpathlib>=0.1.6",
+    "fpathlib>=0.1.8",
     "numpy",
     "pandas",
-    "polars",
+    "polars>=1.25.2",
     "sympy",
 ]
 
