@@ -308,8 +308,9 @@ def test_scan_log_excluded_decoy_expanded_first(tmp_path, expansion_order):
 # read_log collects with polars' streaming engine.
 #
 # The default (in-memory) engine peaked at ~4.4x the size of the logs when
-# loading everything; streaming at ~1.2x, with the same rows in the same
-# order (fpathlib >=0.1.8 keeps the scan order through its metadata join).
+# loading everything; streaming at ~1.2x, with the same rows. By default the
+# rows come back in no particular order; maintain_order="left" (passed through
+# to fpathlib's metadata join) keeps file and line order.
 # ---------------------------------------------------------------------------
 
 
@@ -328,23 +329,47 @@ def test_read_log_uses_streaming_engine(monkeypatch):
     assert engines[-1] == "streaming"
 
 
-def test_read_log_keeps_file_and_line_order(tmp_path):
-    # Large enough that polars' streaming engine splits and interleaves the
-    # files if anything along the way doesn't keep the order.
+def _build_long_tree(root):
+    """
+    Write 8 logs of 2000 ENERGY lines each -- large enough that polars'
+    streaming engine splits and interleaves the files when no order is kept --
+    and return the matching expandable pattern.
+    """
+
     header, energy = SAMPLE_21FIELD.read_text().splitlines()[:2]
     values = energy.split()[2:]
+    directory = root / "tr1" / "output" / "0"
+    directory.mkdir(parents=True)
     for job in range(8):
-        directory = tmp_path / "tr1" / "output" / "0"
-        directory.mkdir(parents=True, exist_ok=True)
         lines = [header] + [
             " ".join(["ENERGY:", str(ts * 100)] + values) for ts in range(2000)
         ]
         (directory / f"job{job}.0.log").write_text("\n".join(lines) + "\n")
-    pattern = str(tmp_path) + "/tr{trajectory:d}/output/{replica:d}/job{job:d}.{replica:d}.log"
+    return str(root) + "/tr{trajectory:d}/output/{replica:d}/job{job:d}.{replica:d}.log"
+
+
+def test_read_log_default_returns_every_row(tmp_path):
+    # No order is kept by default, but the rows are the same: sorting by the
+    # path captures and ts recovers the in-memory result.
+    pattern = _build_long_tree(tmp_path)
+    key = ["trajectory", "replica", "job", "ts"]
 
     df = read_log(pattern)
 
-    assert df.equals(scan_log(pattern).collect(engine="in-memory"))
+    assert df.height == 16000
+    assert df.sort(key).equals(
+        scan_log(pattern).collect(engine="in-memory").sort(key)
+    )
+
+
+def test_read_log_maintain_order_left_keeps_file_and_line_order(tmp_path):
+    pattern = _build_long_tree(tmp_path)
+
+    df = read_log(pattern, maintain_order="left")
+
+    assert df.equals(
+        scan_log(pattern, maintain_order="left").collect(engine="in-memory")
+    )
     # Each file's rows are contiguous and in line (timestep) order.
     assert df["job"].rle().struct.field("len").to_list() == [2000] * 8
     in_line_order = df.group_by("job", maintain_order=True).agg(
@@ -355,7 +380,7 @@ def test_read_log_keeps_file_and_line_order(tmp_path):
 
 def test_read_log_forwards_maintain_order(tmp_path, monkeypatch):
     # maintain_order reaches fpathlib's metadata join through scan_log's
-    # **kwargs, so callers that will sort by ts themselves can drop the order.
+    # **kwargs, so callers that need file and line order can ask for it.
     pattern = _build_tree(tmp_path)
     orders = []
     join = polars.LazyFrame.join
@@ -365,7 +390,7 @@ def test_read_log_forwards_maintain_order(tmp_path, monkeypatch):
         return join(self, *args, **kwargs)
 
     monkeypatch.setattr(polars.LazyFrame, "join", spy)
-    df = read_log(pattern, maintain_order="none")
+    df = read_log(pattern, maintain_order="left")
 
-    assert orders == ["none"]
+    assert orders == ["left"]
     assert df.height == 16
