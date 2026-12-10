@@ -309,7 +309,7 @@ def test_scan_log_excluded_decoy_expanded_first(tmp_path, expansion_order):
 #
 # The default (in-memory) engine peaked at ~4.4x the size of the logs when
 # loading everything; streaming at ~1.2x, with the same rows. By default the
-# rows come back in no particular order; maintain_order="left" (passed through
+# rows come back in no particular order; maintain_order=True (passed through
 # to fpathlib's metadata join) keeps file and line order.
 # ---------------------------------------------------------------------------
 
@@ -362,13 +362,13 @@ def test_read_log_default_returns_every_row(tmp_path):
     )
 
 
-def test_read_log_maintain_order_left_keeps_file_and_line_order(tmp_path):
+def test_read_log_maintain_order_true_keeps_file_and_line_order(tmp_path):
     pattern = _build_long_tree(tmp_path)
 
-    df = read_log(pattern, maintain_order="left")
+    df = read_log(pattern, maintain_order=True)
 
     assert df.equals(
-        scan_log(pattern, maintain_order="left").collect(engine="in-memory")
+        scan_log(pattern, maintain_order=True).collect(engine="in-memory")
     )
     # Each file's rows are contiguous and in line (timestep) order.
     assert df["job"].rle().struct.field("len").to_list() == [2000] * 8
@@ -390,7 +390,7 @@ def test_read_log_forwards_maintain_order(tmp_path, monkeypatch):
         return join(self, *args, **kwargs)
 
     monkeypatch.setattr(polars.LazyFrame, "join", spy)
-    df = read_log(pattern, maintain_order="left")
+    df = read_log(pattern, maintain_order=True)
 
     assert orders == ["left"]
     assert df.height == 16

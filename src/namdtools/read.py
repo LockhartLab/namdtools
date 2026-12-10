@@ -28,7 +28,7 @@ def read_log(source, drop_etitle=True, **kwargs):
     When `source` matches several files, rows come back in no particular
     order: rows from different files can be mixed together, and lines from
     one file can be out of order. Sort by the captured fields and ``ts`` to
-    restore the order, or pass ``maintain_order="left"`` to keep rows file
+    restore the order, or pass ``maintain_order=True`` to keep rows file
     by file and line by line.
     """
 
@@ -59,7 +59,7 @@ def scan_log(source, drop_etitle=True, **kwargs):
     When `source` matches several files, rows come back in no particular
     order: rows from different files can be mixed together, and lines from
     one file can be out of order. Sort by the captured fields and ``ts`` to
-    restore the order, or pass ``maintain_order="left"`` to keep rows file
+    restore the order, or pass ``maintain_order=True`` to keep rows file
     by file and line by line.
     """
 
