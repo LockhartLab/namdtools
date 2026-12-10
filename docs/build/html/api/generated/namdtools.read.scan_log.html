@@ -5,10 +5,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>namdtools.read.scan_log &#8212; namdtools 0.4.7.dev1 documentation</title>
+    <title>namdtools.read.scan_log &#8212; namdtools 0.4.7 documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=8f2a1f02" />
     <link rel="stylesheet" type="text/css" href="../../_static/nature.css?v=279e0f84" />
-    <script src="../../_static/documentation_options.js?v=0c87cd9f"></script>
+    <script src="../../_static/documentation_options.js?v=a78bb796"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <link rel="index" title="Index" href="../../genindex.html" />
@@ -24,7 +24,7 @@
         <li class="right" >
           <a href="namdtools.read.read_log.html" title="namdtools.read.read_log"
              accesskey="P">previous</a> |</li>
-        <li class="nav-item nav-item-0"><a href="../../index.html">namdtools 0.4.7.dev1 documentation</a> &#187;</li>
+        <li class="nav-item nav-item-0"><a href="../../index.html">namdtools 0.4.7 documentation</a> &#187;</li>
           <li class="nav-item nav-item-1"><a href="../../api.html" >API Reference</a> &#187;</li>
           <li class="nav-item nav-item-2"><a href="../read.html" accesskey="U">namdtools.read</a> &#187;</li>
         <li class="nav-item nav-item-this"><a href="">namdtools.read.scan_log</a></li> 
@@ -41,19 +41,27 @@
 <dl class="py function">
 <dt class="sig sig-object py" id="namdtools.read.scan_log">
 <span class="sig-prename descclassname"><span class="pre">namdtools.read.</span></span><span class="sig-name descname"><span class="pre">scan_log</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">source</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">drop_etitle</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../../_modules/namdtools/read.html#scan_log"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#namdtools.read.scan_log" title="Link to this definition">¶</a></dt>
-<dd><p>Scan NAMD log file.</p>
+<dd><p>Scan NAMD log file(s).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>source</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.14)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">str</span></code></a>) – Name of NAMD log file.</p></li>
-<li><p><strong>drop_etitle</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.14)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">bool</span></code></a>) – Drop the first column of the log file, which is the title of the energy term. (Default: True).</p></li>
+<li><p><strong>source</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">str</span></code></a>) – A NAMD log file, a glob, or an fpathlib pattern such as
+<code class="docutils literal notranslate"><span class="pre">&quot;job{job:d}.log&quot;</span></code>, whose captured fields become
+columns.</p></li>
+<li><p><strong>drop_etitle</strong> (<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><code class="xref py py-obj docutils literal notranslate"><span class="pre">bool</span></code></a>) – Drop the first column of the log file, which is the title of the energy term. (Default: True).</p></li>
 <li><p><strong>**kwargs</strong> – Additional keyword arguments passed to <code class="xref py py-func docutils literal notranslate"><span class="pre">fpathlib.ext.polars.scan_txt()</span></code>.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Return type<span class="colon">:</span></dt>
-<dd class="field-even"><p>DataFrame</p>
+<dd class="field-even"><p><code class="xref py py-obj docutils literal notranslate"><span class="pre">polars.LazyFrame</span></code></p>
 </dd>
 </dl>
+<p class="rubric">Notes</p>
+<p>When <cite>source</cite> matches several files, rows come back in no particular
+order: rows from different files can be mixed together, and lines from
+one file can be out of order. Sort by the captured fields and <code class="docutils literal notranslate"><span class="pre">ts</span></code> to
+restore the order, or pass <code class="docutils literal notranslate"><span class="pre">maintain_order=True</span></code> to keep rows file
+by file and line by line.</p>
 </dd></dl>
 
 </section>
@@ -110,7 +118,7 @@
         <li class="right" >
           <a href="namdtools.read.read_log.html" title="namdtools.read.read_log"
              >previous</a> |</li>
-        <li class="nav-item nav-item-0"><a href="../../index.html">namdtools 0.4.7.dev1 documentation</a> &#187;</li>
+        <li class="nav-item nav-item-0"><a href="../../index.html">namdtools 0.4.7 documentation</a> &#187;</li>
           <li class="nav-item nav-item-1"><a href="../../api.html" >API Reference</a> &#187;</li>
           <li class="nav-item nav-item-2"><a href="../read.html" >namdtools.read</a> &#187;</li>
         <li class="nav-item nav-item-this"><a href="">namdtools.read.scan_log</a></li> 
