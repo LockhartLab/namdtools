@@ -6,20 +6,18 @@ def read_log(source, drop_etitle=True, **kwargs):
     r"""
     Read NAMD log file(s).
 
-    Same as :func:`scan_log`, but collected with polars' streaming engine,
-    which keeps peak memory close to the size of the result.
+    Same as :func:`scan_log`, but collected with polars' streaming engine.
 
     Parameters
     ----------
     source : :obj:`str`
         A NAMD log file, a glob, or an fpathlib pattern such as
-        ``"tr{trajectory:d}/job{job:d}.log"``, whose captured fields become
+        ``"job{job:d}.log"``, whose captured fields become
         columns.
     drop_etitle : :obj:`bool`
         Drop the first column of the log file, which is the title of the energy term. (Default: True).
     **kwargs
-        Additional keyword arguments passed to :func:`fpathlib.ext.polars.scan_txt`,
-        e.g. ``exclude_path_patterns``, ``validate_schema`` or ``maintain_order``.
+        Additional keyword arguments passed to :func:`fpathlib.ext.polars.scan_txt`.
 
     Returns
     -------
@@ -45,13 +43,12 @@ def scan_log(source, drop_etitle=True, **kwargs):
     ----------
     source : :obj:`str`
         A NAMD log file, a glob, or an fpathlib pattern such as
-        ``"tr{trajectory:d}/job{job:d}.log"``, whose captured fields become
+        ``"job{job:d}.log"``, whose captured fields become
         columns.
     drop_etitle : :obj:`bool`
         Drop the first column of the log file, which is the title of the energy term. (Default: True).
     **kwargs
-        Additional keyword arguments passed to :func:`fpathlib.ext.polars.scan_txt`,
-        e.g. ``exclude_path_patterns``, ``validate_schema`` or ``maintain_order``.
+        Additional keyword arguments passed to :func:`fpathlib.ext.polars.scan_txt`.
 
     Returns
     -------
