@@ -1,5 +1,5 @@
 {% set name = "namdtools" %}
-{% set version = "0.4.7" %}
+{% set version = "0.4.9" %}
 
 package:
   name: {{ name|lower }}
@@ -7,7 +7,7 @@ package:
 
 source:
   url: https://pypi.io/packages/source/{{ name[0] }}/{{ name }}/namdtools-{{ version }}.tar.gz
-  sha256: a76cf7a4f9d1a119e5ed664921879e129b5568955cb3915d71f54b6acbb050d1
+  sha256: 4b016d960f658ec1873e4b3a6c02dff9c31e07c1f7b081c70fe5cb2c7acb00b2
 
 build:
   noarch: python
