@@ -3,29 +3,67 @@ import fpathlib.ext.polars as pl
 
 # Read NAMD log file
 def read_log(source, drop_etitle=True, **kwargs):
-    # Streaming keeps peak memory near the size of the result; the default
-    # in-memory engine peaked at ~4x the size of the logs. Rows come back in
-    # no particular order unless maintain_order="left" is passed through to
-    # fpathlib's metadata join.
+    r"""
+    Read NAMD log file(s).
+
+    Same as :func:`scan_log`, but collected with polars' streaming engine,
+    which keeps peak memory close to the size of the result.
+
+    Parameters
+    ----------
+    source : :obj:`str`
+        A NAMD log file, a glob, or an fpathlib pattern such as
+        ``"tr{trajectory:d}/job{job:d}.log"``, whose captured fields become
+        columns.
+    drop_etitle : :obj:`bool`
+        Drop the first column of the log file, which is the title of the energy term. (Default: True).
+    **kwargs
+        Additional keyword arguments passed to :func:`fpathlib.ext.polars.scan_txt`,
+        e.g. ``exclude_path_patterns``, ``validate_schema`` or ``maintain_order``.
+
+    Returns
+    -------
+    :obj:`polars.DataFrame`
+
+    Notes
+    -----
+    When `source` matches several files, rows come back in no particular
+    order: rows from different files can be mixed together, and lines from
+    one file can be out of order. Sort by the captured fields and ``ts`` to
+    restore the order, or pass ``maintain_order="left"`` to keep rows file
+    by file and line by line.
+    """
+
     return scan_log(source, drop_etitle, **kwargs).collect(engine="streaming")
 
 # Scan NAMD log file
 def scan_log(source, drop_etitle=True, **kwargs):
     r"""
-    Scan NAMD log file.
+    Scan NAMD log file(s).
 
     Parameters
     ----------
     source : :obj:`str`
-        Name of NAMD log file.
+        A NAMD log file, a glob, or an fpathlib pattern such as
+        ``"tr{trajectory:d}/job{job:d}.log"``, whose captured fields become
+        columns.
     drop_etitle : :obj:`bool`
         Drop the first column of the log file, which is the title of the energy term. (Default: True).
     **kwargs
-        Additional keyword arguments passed to :func:`fpathlib.ext.polars.scan_txt`.
+        Additional keyword arguments passed to :func:`fpathlib.ext.polars.scan_txt`,
+        e.g. ``exclude_path_patterns``, ``validate_schema`` or ``maintain_order``.
 
     Returns
     -------
-    DataFrame
+    :obj:`polars.LazyFrame`
+
+    Notes
+    -----
+    When `source` matches several files, rows come back in no particular
+    order: rows from different files can be mixed together, and lines from
+    one file can be out of order. Sort by the captured fields and ``ts`` to
+    restore the order, or pass ``maintain_order="left"`` to keep rows file
+    by file and line by line.
     """
 
     # Scan `source`
