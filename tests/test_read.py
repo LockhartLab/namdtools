@@ -1,5 +1,7 @@
+import glob
 from pathlib import Path
 
+import polars
 import pytest
 
 from namdtools import read_log, scan_log
@@ -99,3 +101,202 @@ def test_read_log_21field_values():
 def test_read_log_rejects_unexpected_field_count():
     with pytest.raises(ValueError, match="unexpected number of ENERGY fields"):
         read_log(str(SAMPLE_BAD_FIELD_COUNT))
+
+
+# ---------------------------------------------------------------------------
+# Multi-file / expandable-pattern coverage.
+#
+# Everything above exercises a single concrete path, so it never reaches the
+# branch scan_log takes for an expandable "{}" pattern -- which is where the
+# metadata join, the exclude_path_patterns kwarg and the field ordering all
+# live.
+# ---------------------------------------------------------------------------
+
+ENERGY_COLUMNS_21 = [
+    "ts",
+    "bond",
+    "angle",
+    "dihed",
+    "imprp",
+    "elect",
+    "vdw",
+    "boundary",
+    "misc",
+    "kinetic",
+    "total",
+    "temp",
+    "potential",
+    "total3",
+    "tempavg",
+    "pressure",
+    "gpressure",
+    "volume",
+    "pressavg",
+    "gpressavg",
+]
+
+
+def _build_tree(root, fixture=SAMPLE_21FIELD, n_traj=2, n_rep=2, n_job=2, decoys=False):
+    """
+    Write a tr*/output/*/job*.*.log tree under `root` from `fixture`, and
+    return the expandable pattern that matches it. With `decoys`, also write
+    the "*.sort.log" siblings that callers filter out via
+    exclude_path_patterns.
+    """
+
+    contents = fixture.read_text()
+    for trajectory in range(1, n_traj + 1):
+        for replica in range(n_rep):
+            directory = root / f"tr{trajectory}" / "output" / str(replica)
+            directory.mkdir(parents=True, exist_ok=True)
+            for job in range(n_job):
+                (directory / f"job{job}.{replica}.log").write_text(contents)
+                if decoys:
+                    (directory / f"job{job}.{replica}.sort.log").write_text(contents)
+
+    return str(root) + "/tr{trajectory:d}/output/{replica:d}/job{job:d}.{replica:d}.log"
+
+
+def test_scan_log_expandable_pattern(tmp_path):
+    pattern = _build_tree(tmp_path)
+    df = read_log(pattern)
+
+    # 2 trajectories * 2 replicas * 2 jobs * 2 ENERGY rows per file
+    assert df.height == 16
+
+    # Captured path variables are joined in alongside the energy terms.
+    for column in ("trajectory", "replica", "job"):
+        assert column in df.columns
+    assert sorted(df["trajectory"].unique().to_list()) == [1, 2]
+    assert sorted(df["replica"].unique().to_list()) == [0, 1]
+    assert sorted(df["job"].unique().to_list()) == [0, 1]
+
+    # Every file contributes both of the fixture's ENERGY rows.
+    assert sorted(df["ts"].unique().to_list()) == [0, 100]
+
+
+def test_scan_log_excludes_path_patterns(tmp_path):
+    pattern = _build_tree(tmp_path, decoys=True)
+
+    # Without the exclusion the "*.sort.log" siblings match the glob but carry
+    # no parseable {job:d}/{replica:d} metadata, so expansion fails.
+    with pytest.raises(AttributeError, match="metadata not found"):
+        read_log(pattern)
+
+    # With it, they are filtered out before expansion and the scan succeeds.
+    df = read_log(pattern, exclude_path_patterns="*.sort.log")
+    assert df.height == 16
+    assert sorted(df["job"].unique().to_list()) == [0, 1]
+
+
+def test_scan_log_column_order_multifile(tmp_path):
+    pattern = _build_tree(tmp_path)
+    names = scan_log(pattern).collect_schema().names()
+
+    # Guards the zip(fields, columns) mapping: the field_* columns must come
+    # back in numeric order, not sorted as strings (which would put field_10
+    # ahead of field_2 and silently mislabel every energy term).
+    assert names[-len(ENERGY_COLUMNS_21):] == ENERGY_COLUMNS_21
+
+    # ...and the mapping is correct, not merely well-ordered. Row order across
+    # files isn't guaranteed, so compare as a sorted multiset.
+    df = read_log(pattern)
+    assert sorted(df["volume"].to_list()) == pytest.approx(
+        sorted([123456.0, 123457.0] * 8)
+    )
+
+
+def test_scan_log_16field_multifile(tmp_path):
+    pattern = _build_tree(tmp_path, fixture=SAMPLE_16FIELD)
+    df = read_log(pattern)
+
+    assert df.height == 16
+    assert set(df.columns) == set(ENERGY_COLUMNS_21[:15]) | {
+        "trajectory",
+        "replica",
+        "job",
+    }
+    assert "pressure" not in df.columns
+
+
+# ---------------------------------------------------------------------------
+# Order-dependent behaviour.
+#
+# fpathlib expands patterns via glob.iglob, whose order is whatever the
+# filesystem returns. Which file becomes the schema "sample" -- and, before
+# the scan_log fix, which file scan_log probed first -- therefore varies by
+# machine. These tests pin the order so they behave the same everywhere.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def expansion_order(monkeypatch):
+    """
+    Return a setter that makes fpathlib's expansion yield paths in sorted
+    order (or reverse-sorted with `reverse=True`).
+    """
+
+    def set_order(reverse=False):
+        monkeypatch.setattr(
+            "fpathlib.fpath.iglob",
+            lambda pattern: iter(sorted(glob.glob(pattern), reverse=reverse)),
+        )
+
+    return set_order
+
+
+def _build_mixed_tree(root, first, second):
+    """
+    Write job0 from `first` and job1 from `second` under a single
+    trajectory/replica, and return the matching expandable pattern.
+    """
+
+    directory = root / "tr1" / "output" / "0"
+    directory.mkdir(parents=True)
+    (directory / "job0.0.log").write_text(first.read_text())
+    (directory / "job1.0.log").write_text(second.read_text())
+    return str(root) + "/tr{trajectory:d}/output/{replica:d}/job{job:d}.{replica:d}.log"
+
+
+def test_scan_log_mixed_field_counts_rejected_by_validation(tmp_path, expansion_order):
+    # 16-field sample, 21-field sibling: validation catches the extra fields.
+    expansion_order()
+    pattern = _build_mixed_tree(tmp_path, SAMPLE_16FIELD, SAMPLE_21FIELD)
+    with pytest.raises(ValueError, match="field count mismatch"):
+        read_log(pattern)
+
+
+def test_scan_log_forwards_validate_schema(tmp_path, expansion_order):
+    # Same tree as above: only passes if scan_log forwards validate_schema to
+    # scan_txt, since validation would otherwise raise.
+    expansion_order()
+    pattern = _build_mixed_tree(tmp_path, SAMPLE_16FIELD, SAMPLE_21FIELD)
+    df = read_log(pattern, validate_schema=False)
+
+    # The 21-field file is truncated to the sample's 16 fields. NAMD's
+    # 21-field ENERGY line extends the 16-field one, so the kept columns are
+    # still labelled correctly -- only the pressure/volume terms are lost.
+    assert df.height == 4
+    assert "pressure" not in df.columns
+    assert sorted(df["tempavg"].to_list()) == pytest.approx([300.0, 300.0, 301.0, 301.0])
+    assert sorted(df["potential"].to_list()) == pytest.approx([-100.0, -100.0, -99.5, -99.5])
+
+
+def test_scan_log_mixed_field_counts_with_21field_sample_errors(tmp_path, expansion_order):
+    # 21-field sample, 16-field sibling: fails rather than mislabelling, but
+    # only with polars' generic out-of-bounds error, at collect time.
+    expansion_order()
+    pattern = _build_mixed_tree(tmp_path, SAMPLE_21FIELD, SAMPLE_16FIELD)
+    with pytest.raises(polars.exceptions.ComputeError, match="out of bounds"):
+        read_log(pattern)
+
+
+def test_scan_log_excluded_decoy_expanded_first(tmp_path, expansion_order):
+    # Reverse order puts each "*.sort.log" ahead of its ".log" sibling, so the
+    # very first path expansion meets is a decoy. Any lookup that expands the
+    # pattern without exclude_path_patterns hits it and raises "metadata not
+    # found" -- the exclusion has to apply to every expansion scan_log does.
+    expansion_order(reverse=True)
+    pattern = _build_tree(tmp_path, decoys=True)
+    df = read_log(pattern, exclude_path_patterns="*.sort.log")
+    assert df.height == 16

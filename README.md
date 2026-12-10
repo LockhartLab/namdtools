@@ -24,3 +24,8 @@ Related Packages
 https://github.com/sunhwan/NAMD-replica  
 https://github.com/bio-phys/MDBenchmark  
 https://github.com/radakb/pynamd/
+
+AI Assistance
+-------------
+parts of this package, including code, tests, and documentation, were developed with the help of AI coding assistants  
+all AI-assisted changes are reviewed and tested by the maintainers

@@ -1,6 +1,4 @@
-from fpathlib import iexpand, is_expandable
 import fpathlib.ext.polars as pl
-from glob import iglob
 
 
 # Read NAMD log file
@@ -26,12 +24,6 @@ def scan_log(source, drop_etitle=True, **kwargs):
     DataFrame
     """
 
-    # Is `source` expandable or globable?
-    if is_expandable(source):
-        first_source = next(iexpand(source), None)
-    else:
-        first_source = next(iglob(source), None)
-
     # Scan `source`
     lf = pl.scan_txt(
         source,
@@ -39,16 +31,6 @@ def scan_log(source, drop_etitle=True, **kwargs):
         line_filter=lambda line: line.str.starts_with("ENERGY"),
         **kwargs,
     )
-
-    # Scan `first_source` if it exists
-    lf0 = lf
-    if first_source:
-        lf0 = pl.scan_txt(
-            first_source,
-            separator=r"\s+",
-            line_filter=lambda line: line.str.starts_with("ENERGY"),
-            **kwargs,
-        )
 
     # Change fields to appropriate header values
     columns = [
@@ -74,7 +56,12 @@ def scan_log(source, drop_etitle=True, **kwargs):
             "pressavg",
             "gpressavg",
         ]
-    fields = lf0.head(1).select(pl.col("^field_.*$")).collect(engine="streaming").schema.names()
+    # scan_txt already infers the field count from one representative file,
+    # so the glob's own schema is cheap -- no second scan needed here.
+    fields = [
+        name for name in lf.collect_schema().names()
+        if name.startswith("field_")
+    ]
     n_fields = len(fields)
     if n_fields == 16:
         columns = columns[:16]
